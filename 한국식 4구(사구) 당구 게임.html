@@ -1,0 +1,1725 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>한국식 4구 당구 - K-Billiards</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: radial-gradient(circle at 50% 0%, #1e293b 0%, #0b0f19 75%);
+      color: #f8fafc;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .table-wrapper {
+      box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .spin-pad {
+      background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 55%, #94a3b8 100%);
+      box-shadow: inset -4px -6px 12px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.5);
+      touch-action: none;
+    }
+    .toast-anim {
+      animation: toastPop 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes toastPop {
+      0% { transform: translate(-50%, -10px) scale(0.92); opacity: 0; }
+      100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+    }
+    .turn-glow-white {
+      box-shadow: 0 0 18px rgba(255, 255, 255, 0.35), inset 0 0 0 2px #ffffff;
+    }
+    .turn-glow-yellow {
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.45), inset 0 0 0 2px #facc15;
+    }
+    /* 이미지 참고: 금속 레일 + 원통형 주황/흰색 주판알 점수판 */
+    .abacus-rail {
+      background: linear-gradient(180deg, #e2e8f0 0%, #ffffff 35%, #64748b 80%, #334155 100%);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
+    }
+    .abacus-bead {
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      border-radius: 3px;
+      border-left: 1px solid rgba(0, 0, 0, 0.35);
+      border-right: 1px solid rgba(0, 0, 0, 0.35);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.65);
+    }
+    .bead-orange {
+      background: linear-gradient(180deg, #fed7aa 0%, #f97316 32%, #c2410c 78%, #7c2d12 100%);
+    }
+    .bead-silver {
+      background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 35%, #94a3b8 78%, #475569 100%);
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-between py-3 px-2 sm:px-4 md:py-5">
+
+  <!-- 상단 헤더 & 컨트롤 바 -->
+  <header class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-2 mb-3">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-full bg-gradient-to-br from-red-500 to-red-800 shadow-lg flex items-center justify-center border border-red-400/40 font-black text-white text-sm">
+        4구
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-black tracking-tight text-white leading-tight">
+          K-BILLIARDS <span class="text-emerald-400 font-bold text-xs sm:text-sm ml-1">정통 사구</span>
+        </h1>
+        <p class="text-[11px] text-slate-400 leading-none mt-0.5">수구를 반대 방향으로 드래그하여 조준 & 샷</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <!-- 모드 선택 -->
+      <div class="inline-flex bg-slate-900/90 p-1 rounded-lg border border-slate-700/70">
+        <button id="btnMode2P" class="px-2.5 py-1 text-xs font-bold rounded-md bg-emerald-600 text-white transition">2인 대결</button>
+        <button id="btnModePractice" class="px-2.5 py-1 text-xs font-bold rounded-md text-slate-400 hover:text-white transition">연습 모드</button>
+      </div>
+
+      <!-- 목표 점수 -->
+      <select id="selectTargetScore" class="bg-slate-900/90 text-xs font-bold text-slate-200 border border-slate-700/70 rounded-lg px-2.5 py-1.5 outline-none cursor-pointer">
+        <option value="50">목표 50점</option>
+        <option value="100" selected>목표 100점</option>
+        <option value="150">목표 150점</option>
+        <option value="200">목표 200점</option>
+      </select>
+
+      <!-- 당구대 천 색상 -->
+      <button id="btnClothToggle" class="px-2.5 py-1.5 text-xs font-bold bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 rounded-lg text-slate-200 transition" title="천 색상 변경">
+        천: <span id="clothName" class="text-sky-400">블루</span>
+      </button>
+
+      <!-- 사운드 토글 -->
+      <button id="btnSound" class="px-2.5 py-1.5 text-xs font-bold bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 rounded-lg text-slate-200 transition">
+        🔊 소리
+      </button>
+
+      <!-- 힌트 버튼 (플레이어당 3개, 차례당 1회) -->
+      <button id="btnHint" class="px-2.5 py-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white rounded-lg shadow transition">
+        💡 힌트 (<span id="hintCount">3</span>)
+      </button>
+
+      <!-- 새 게임 -->
+      <button id="btnRestart" class="px-3 py-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white rounded-lg shadow transition">
+        새 게임
+      </button>
+    </div>
+  </header>
+
+  <!-- 스코어보드 (이미지 참고: 상단 대칭형 아날로그 주판알 바) -->
+  <section class="w-full max-w-5xl flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-3 mb-3">
+    <!-- Player 1 (흰 공) -->
+    <div id="p1Card" class="w-full flex-1 bg-slate-900/90 border border-slate-700/80 rounded-2xl p-2 flex items-center gap-2.5 transition-all duration-300 turn-glow-white">
+      <div class="relative w-11 h-11 rounded-full bg-gradient-to-br from-slate-200 to-slate-500 border-2 border-white flex items-center justify-center shrink-0 shadow-lg">
+        <span class="text-xs font-black text-slate-900">P1</span>
+        <div class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-gradient-to-br from-white via-slate-100 to-slate-400 border border-slate-500 shadow"></div>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between mb-1">
+          <div class="text-xs font-black text-white truncate flex items-center gap-1.5">
+            <span id="p1Label">PLAYER 1</span>
+            <span id="p1Badge" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">공격</span>
+          </div>
+          <div class="bg-black/80 border border-slate-700 rounded-md px-2 py-0.5 text-[11px] font-black text-white tabular-nums">
+            <span id="p1Score">0</span>점
+          </div>
+        </div>
+        <div id="p1Rail" class="relative w-full h-5 flex items-center overflow-hidden rounded-full bg-black/50 border border-slate-700/70 px-1">
+          <div class="abacus-rail absolute inset-x-1 top-1/2 -translate-y-1/2 h-1.5 rounded-full"></div>
+          <div id="p1Beads" class="relative w-full h-full flex items-center"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 중앙 샷 판정 & 코인 배지 -->
+    <div class="bg-slate-900/85 border border-slate-700/80 rounded-xl px-3 py-1.5 flex flex-col items-center justify-center text-center shrink-0 min-w-[118px]">
+      <div class="flex items-center gap-1.5 mb-0.5">
+        <div id="hitRed1" class="w-3.5 h-3.5 rounded-full bg-red-950 border border-red-700/60 transition-all" title="빨간 공 1"></div>
+        <div id="hitRed2" class="w-3.5 h-3.5 rounded-full bg-red-950 border border-red-700/60 transition-all" title="빨간 공 2"></div>
+        <span class="text-slate-600 text-[10px]">|</span>
+        <div id="hitFoul" class="w-3.5 h-3.5 rounded-full bg-slate-800 border border-slate-600 transition-all flex items-center justify-center text-[8px] font-black text-transparent" title="상대 공 접촉(파울)">!</div>
+      </div>
+      <div id="statusText" class="text-[11px] font-bold text-emerald-400 truncate max-w-[130px]">게임 시작!</div>
+    </div>
+
+    <!-- Player 2 (노란 공 - 대칭 배치) -->
+    <div id="p2Card" class="w-full flex-1 bg-slate-900/90 border border-slate-700/80 rounded-2xl p-2 flex items-center gap-2.5 flex-row-reverse transition-all duration-300 opacity-75">
+      <div class="relative w-11 h-11 rounded-full bg-gradient-to-br from-slate-700 to-slate-900 border-2 border-yellow-400 flex items-center justify-center shrink-0 shadow-lg">
+        <span class="text-xs font-black text-yellow-400">P2</span>
+        <div class="absolute -bottom-0.5 -left-0.5 w-4 h-4 rounded-full bg-gradient-to-br from-yellow-200 via-yellow-400 to-amber-600 border border-amber-700 shadow"></div>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between flex-row-reverse mb-1">
+          <div class="text-xs font-black text-yellow-400 truncate flex items-center gap-1.5 flex-row-reverse">
+            <span id="p2Label">PLAYER 2</span>
+            <span id="p2Badge" class="hidden text-[9px] px-1.5 py-0.5 rounded bg-yellow-400/20 text-yellow-300">공격</span>
+          </div>
+          <div class="bg-black/80 border border-slate-700 rounded-md px-2 py-0.5 text-[11px] font-black text-yellow-400 tabular-nums">
+            <span id="p2Score">0</span>점
+          </div>
+        </div>
+        <div id="p2Rail" class="relative w-full h-5 flex items-center overflow-hidden rounded-full bg-black/50 border border-slate-700/70 px-1">
+          <div class="abacus-rail absolute inset-x-1 top-1/2 -translate-y-1/2 h-1.5 rounded-full"></div>
+          <div id="p2Beads" class="relative w-full h-full flex items-center"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 메인 당구대 캔버스 영역 -->
+  <main class="w-full max-w-5xl relative flex flex-col items-center">
+    <div class="table-wrapper relative w-full rounded-2xl overflow-hidden bg-amber-950" style="aspect-ratio: 2 / 1;">
+      <canvas id="billiardCanvas"></canvas>
+
+      <!-- 중앙 토스트 알림 -->
+      <div id="toast" class="hidden pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full bg-slate-950/90 border border-slate-700 text-white font-black text-sm sm:text-base shadow-2xl z-20 toast-anim">
+        득점! (+10)
+      </div>
+    </div>
+
+    <!-- 하단 컨트롤 패널: 파워 게이지 + 당점(스핀) 컨트롤 + 안내 -->
+    <div class="w-full mt-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+      <!-- 파워 게이지 & 팁 -->
+      <div class="md:col-span-8 bg-slate-900/80 border border-slate-800 rounded-xl p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between text-xs font-bold">
+          <span class="text-slate-400">샷 파워 (POWER)</span>
+          <span id="powerValue" class="text-emerald-400 tabular-nums">0%</span>
+        </div>
+        <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800 p-0.5">
+          <div id="powerBar" class="h-full w-0 rounded-full bg-gradient-to-r from-emerald-500 via-yellow-400 to-rose-500 transition-[width] duration-75"></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 mt-0.5">
+          <span>💡 <strong class="text-slate-200">조작:</strong> 현재 턴의 수구를 클릭하고 <strong class="text-slate-200">뒤로 당겨서</strong> 놓으면 발사됩니다.</span>
+          <span id="turnHint" class="text-white font-bold">흰 공 차례</span>
+        </div>
+      </div>
+
+      <!-- 당점(스핀) 컨트롤 -->
+      <div class="md:col-span-4 bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-3">
+        <div class="flex flex-col gap-1">
+          <div class="text-xs font-bold text-slate-200">당점 (스핀)</div>
+          <div id="spinLabel" class="text-[11px] text-emerald-400 font-bold">중심 (Center)</div>
+          <button id="btnResetSpin" class="mt-1 px-2 py-1 text-[10px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded text-slate-200 transition w-fit">
+            당점 초기화
+          </button>
+        </div>
+        <div id="spinPad" class="spin-pad relative w-20 h-20 rounded-full shrink-0 cursor-pointer border-2 border-slate-500/50">
+          <!-- 십자 가이드 -->
+          <div class="absolute inset-x-2 top-1/2 h-px bg-slate-500/40 pointer-events-none"></div>
+          <div class="absolute inset-y-2 left-1/2 w-px bg-slate-500/40 pointer-events-none"></div>
+          <!-- 당점 빨간 점 -->
+          <div id="spinDot" class="absolute w-3.5 h-3.5 rounded-full bg-rose-600 border-2 border-white shadow-md pointer-events-none" style="left: 50%; top: 50%; transform: translate(-50%, -50%);"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 승리 모달 -->
+  <div id="winModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl">
+      <div class="text-4xl mb-2">🏆</div>
+      <h2 id="winTitle" class="text-2xl font-black text-white mb-1">PLAYER 1 승리!</h2>
+      <p id="winSub" class="text-sm text-slate-400 mb-6">목표 점수 100점을 달성했습니다.</p>
+      <div class="flex justify-center gap-4 mb-6 bg-slate-950/70 rounded-xl p-3 border border-slate-800">
+        <div>
+          <div class="text-[11px] text-slate-400">PLAYER 1</div>
+          <div id="winP1Score" class="text-xl font-black text-white">0</div>
+        </div>
+        <div class="w-px bg-slate-800"></div>
+        <div>
+          <div class="text-[11px] text-slate-400">PLAYER 2</div>
+          <div id="winP2Score" class="text-xl font-black text-yellow-400">0</div>
+        </div>
+      </div>
+      <button id="btnModalRestart" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-lg transition">
+        다시 한 판 치기
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Web Audio API 합성 사운드 매니저
+     * 외부 파일 없이 타격음, 충돌음, 쿠션음, 득점/파울 효과음을 생성
+     */
+    class SoundManager {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.bgmTimer = null;
+        this.bgmRunning = false;
+        this.bgmStep = 0;
+        this.bgmGain = null;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+            this.bgmGain = this.ctx.createGain();
+            this.bgmGain.gain.value = 0.22;
+            this.bgmGain.connect(this.ctx.destination);
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+        if (this.enabled && !this.bgmRunning) {
+          this.startJazzBGM();
+        }
+      }
+
+      setEnabled(flag) {
+        this.enabled = flag;
+        if (!this.ctx) return;
+        if (this.bgmGain) {
+          this.bgmGain.gain.setTargetAtTime(flag ? 0.22 : 0, this.ctx.currentTime, 0.08);
+        }
+        if (flag && !this.bgmRunning) {
+          this.startJazzBGM();
+        }
+      }
+
+      /**
+       * 부드러운 재즈 라운지 BGM (II-V-I 코드 + 워킹 베이스 + 브러시 리듬)
+       */
+      startJazzBGM() {
+        if (this.bgmRunning || !this.ctx || !this.bgmGain) return;
+        this.bgmRunning = true;
+
+        // 4마디 재즈 진행: Dm9 -> G13 -> Cmaj9 -> A7alt
+        const chords = [
+          [293.66, 349.23, 440.00, 523.25], // Dm7
+          [246.94, 349.23, 392.00, 493.88], // G7
+          [261.63, 329.63, 392.00, 493.88], // Cmaj7
+          [220.00, 277.18, 329.63, 392.00]  // A7
+        ];
+        // 워킹 베이스 라인 (4비트 x 4마디 = 16스텝)
+        const bassLine = [
+          73.42, 87.31, 98.00, 92.50,   // Dm
+          98.00, 110.00, 123.47, 116.54,// G7
+          65.41, 82.41, 98.00, 110.00,  // Cmaj7
+          55.00, 69.30, 82.41, 77.78    // A7
+        ];
+
+        const playJazzChord = (freqs, time) => {
+          freqs.forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, time);
+            g.gain.setValueAtTime(0.001, time);
+            g.gain.linearRampToValueAtTime(0.09, time + 0.04 + idx * 0.015);
+            g.gain.exponentialRampToValueAtTime(0.001, time + 1.45);
+            osc.connect(g);
+            g.connect(this.bgmGain);
+            osc.start(time);
+            osc.stop(time + 1.5);
+          });
+        };
+
+        const playBass = (freq, time) => {
+          const osc = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, time);
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(280, time);
+          g.gain.setValueAtTime(0.001, time);
+          g.gain.linearRampToValueAtTime(0.28, time + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, time + 0.42);
+          osc.connect(filter);
+          filter.connect(g);
+          g.connect(this.bgmGain);
+          osc.start(time);
+          osc.stop(time + 0.45);
+        };
+
+        const playBrush = (time, accent = false) => {
+          const bufferSize = this.ctx.sampleRate * 0.05;
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.3));
+          }
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'highpass';
+          filter.frequency.value = 5000;
+          const g = this.ctx.createGain();
+          g.gain.value = accent ? 0.06 : 0.03;
+          noise.connect(filter);
+          filter.connect(g);
+          g.connect(this.bgmGain);
+          noise.start(time);
+        };
+
+        const beatMs = 520; // 약 115 BPM의 편안한 재즈 스윙
+        this.bgmTimer = setInterval(() => {
+          if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime + 0.02;
+          const step = this.bgmStep % 16;
+
+          // 매 마디 첫 박과 3번째 박에 코드 연주
+          if (step % 4 === 0) {
+            playJazzChord(chords[Math.floor(step / 4)], now);
+          } else if (step % 4 === 2) {
+            playJazzChord(chords[Math.floor(step / 4)], now + 0.04);
+          }
+
+          // 워킹 베이스
+          playBass(bassLine[step], now);
+
+          // 브러시 하이햇 (스윙 느낌)
+          playBrush(now, step % 2 === 1);
+          if (step % 2 === 1) {
+            playBrush(now + 0.17, false);
+          }
+
+          this.bgmStep++;
+        }, beatMs);
+      }
+
+      playCueHit(powerRatio) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(220 + powerRatio * 180, now);
+        osc.frequency.exponentialRampToValueAtTime(65, now + 0.08);
+
+        const vol = Math.min(0.45, 0.1 + powerRatio * 0.35);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      }
+
+      playCushionHit(impactSpeed) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const intensity = Math.min(1, impactSpeed / 16);
+        if (intensity < 0.04) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(110 + intensity * 60, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.07);
+
+        gain.gain.setValueAtTime(intensity * 0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.085);
+      }
+
+      playScore() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+          gain.gain.setValueAtTime(0.14, now + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.22);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.08);
+          osc.stop(now + idx * 0.08 + 0.24);
+        });
+      }
+
+      playBallCollision(impactSpeed) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const intensity = Math.min(1, impactSpeed / 16);
+        if (intensity < 0.025) return;
+
+        const now = this.ctx.currentTime;
+
+        // 1) 리얼한 페놀수지 공의 초기 충격 클릭(노이즈 버스트)
+        const bufLen = Math.floor(this.ctx.sampleRate * 0.012);
+        const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.25));
+        }
+        const click = this.ctx.createBufferSource();
+        click.buffer = buf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 3200 + intensity * 1200;
+        bp.Q.value = 1.6;
+        const clickGain = this.ctx.createGain();
+        clickGain.gain.setValueAtTime(intensity * 0.55, now);
+        click.connect(bp);
+        bp.connect(clickGain);
+        clickGain.connect(this.ctx.destination);
+        click.start(now);
+
+        // 2) 공의 단단한 공명 배음 2개 (맑은 "딱!" 소리)
+        [2150, 3850].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq + intensity * 350, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.65, now + 0.028);
+
+          const peak = intensity * (idx === 0 ? 0.34 : 0.18);
+          gain.gain.setValueAtTime(peak, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.035);
+        });
+      }
+
+      playFoul() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        [220, 165].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+          gain.gain.setValueAtTime(0.12, now + idx * 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.18);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.12);
+          osc.stop(now + idx * 0.12 + 0.18);
+        });
+      }
+    }
+
+    /**
+     * 메인 4구 당구 게임 클래스
+     */
+    class KoreanFourBallGame {
+      constructor() {
+        this.canvas = document.getElementById('billiardCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.sound = new SoundManager();
+
+        // 논리 좌표계 (국제 규격 2:1 비율, 내부 여유 프레임 포함)
+        this.WORLD_W = 1000;
+        this.WORLD_H = 500;
+        this.RAIL = 42; // 우드 프레임 + 쿠션 두께
+        this.BALL_R = 14.5; // 공 반지름
+
+        // 천 색상 테마 (로열 블루 / 에메랄드 그린)
+        this.clothThemes = [
+          {
+            name: '블루',
+            textClass: 'text-sky-400',
+            inner: '#1e6fb8',
+            outer: '#0e4273',
+            cushion: '#11508a',
+            cushionHighlight: '#38bdf8'
+          },
+          {
+            name: '그린',
+            textClass: 'text-emerald-400',
+            inner: '#15803d',
+            outer: '#0b4a23',
+            cushion: '#0f5c2d',
+            cushionHighlight: '#4ade80'
+          }
+        ];
+        this.clothIdx = 0;
+
+        // 게임 상태
+        this.mode = '2p'; // '2p' | 'practice'
+        this.targetScore = 100;
+        this.currentPlayer = 0; // 0: Player 1 (흰 공), 1: Player 2 (노란 공)
+        this.scores = [0, 0];
+        this.hints = [3, 3]; // 플레이어별 남은 힌트 수
+        this.hintUsedThisTurn = false; // 현재 차례 힌트 사용 여부
+        this.activeHintAngle = null; // 화면에 표시할 추천 각도
+        this.activeHintPower = null; // 추천 파워(0~1)
+        this.isMoving = false;
+        this.gameOver = false;
+
+        // 샷 판정 기록
+        this.shotHits = {
+          red1: false,
+          red2: false,
+          foul: false
+        };
+
+        // 조준 & 드래그 상태
+        this.isAiming = false;
+        this.dragStart = { x: 0, y: 0 };
+        this.dragCurrent = { x: 0, y: 0 };
+        this.aimAngle = 0; // 마우스 이동 시 실시간 갱신, 클릭 중에는 고정
+        this.aimDist = 0;
+        this.maxDragDist = 175;
+        this.maxPowerSpeed = 24;
+
+        // 당점 (스핀): -1 ~ +1 범위
+        this.spin = { x: 0, y: 0 }; // x: 좌/우 회전, y: 상(밀어치기 +)/하(끌어치기 -)
+
+        // 공 배열
+        this.balls = [];
+        this.initBalls();
+
+        // UI 바인딩
+        this.bindEvents();
+        this.bindSpinPad();
+        this.buildAbacusBeads();
+        this.updateBeadScoreboard();
+        this.updateHintUI();
+        this.resize();
+        window.addEventListener('resize', () => {
+          this.resize();
+          this.updateBeadScoreboard();
+        });
+
+        this.lastTime = performance.now();
+        requestAnimationFrame((t) => this.loop(t));
+      }
+
+      initBalls() {
+        this.balls = [
+          { id: 'white', x: 260, y: 250, vx: 0, vy: 0, spinX: 0, spinY: 0 },
+          { id: 'red1', x: 660, y: 180, vx: 0, vy: 0, spinX: 0, spinY: 0 },
+          { id: 'red2', x: 660, y: 320, vx: 0, vy: 0, spinX: 0, spinY: 0 },
+          { id: 'yellow', x: 760, y: 250, vx: 0, vy: 0, spinX: 0, spinY: 0 }
+        ];
+      }
+
+      getCueBall() {
+        const id = this.currentPlayer === 0 ? 'white' : 'yellow';
+        return this.balls.find((b) => b.id === id);
+      }
+
+      getOpponentCueId() {
+        return this.currentPlayer === 0 ? 'yellow' : 'white';
+      }
+
+      resize() {
+        const parent = this.canvas.parentElement;
+        if (!parent) return;
+        const rect = parent.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        this.canvas.width = rect.width * dpr;
+        this.canvas.height = rect.height * dpr;
+        this.scaleX = (rect.width * dpr) / this.WORLD_W;
+        this.scaleY = (rect.height * dpr) / this.WORLD_H;
+      }
+
+      toWorldCoords(clientX, clientY) {
+        const rect = this.canvas.getBoundingClientRect();
+        return {
+          x: ((clientX - rect.left) / rect.width) * this.WORLD_W,
+          y: ((clientY - rect.top) / rect.height) * this.WORLD_H
+        };
+      }
+
+      resetGame() {
+        this.scores = [0, 0];
+        this.hints = [3, 3];
+        this.hintUsedThisTurn = false;
+        this.activeHintAngle = null;
+        this.activeHintPower = null;
+        this.currentPlayer = 0;
+        this.isMoving = false;
+        this.gameOver = false;
+        this.isAiming = false;
+        this.aimAngle = null;
+        this.aimDist = 0;
+        this.shotHits = { red1: false, red2: false, foul: false };
+        this.initBalls();
+        this.resetSpin();
+        this.updatePowerUI(0);
+        this.updateShotIndicatorUI();
+        this.updateScoreboardUI();
+        this.updateHintUI();
+        this.setStatus('새 게임 시작!', 'text-emerald-400');
+        document.getElementById('winModal').classList.add('hidden');
+      }
+
+      bindEvents() {
+        const startDrag = (clientX, clientY) => {
+          if (this.isMoving || this.gameOver) return;
+          const pt = this.toWorldCoords(clientX, clientY);
+          const cue = this.getCueBall();
+          this.isAiming = true;
+          this.dragStart = pt;
+          this.dragCurrent = pt;
+          // 클릭하는 순간 현재 조준 각도를 고정
+          this.aimAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
+          this.aimDist = 0;
+        };
+
+        const moveDrag = (clientX, clientY) => {
+          if (this.isMoving || this.gameOver) return;
+          const pt = this.toWorldCoords(clientX, clientY);
+          const cue = this.getCueBall();
+
+          if (!this.isAiming) {
+            // 클릭하지 않고 마우스만 움직일 때: 조준 각도가 마우스를 따라 이동
+            this.aimAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
+            return;
+          }
+
+          // 클릭한 상태: 각도는 고정하고, 조준선 반대 방향으로 당긴 거리만 파워로 반영
+          this.dragCurrent = pt;
+          const nx = Math.cos(this.aimAngle);
+          const ny = Math.sin(this.aimAngle);
+          const pullDist = (this.dragStart.x - pt.x) * nx + (this.dragStart.y - pt.y) * ny;
+          this.aimDist = Math.max(0, Math.min(pullDist, this.maxDragDist));
+          this.updatePowerUI();
+        };
+
+        const endDrag = () => {
+          if (!this.isAiming) return;
+          this.isAiming = false;
+          if (this.aimDist >= 10) {
+            const powerRatio = this.aimDist / this.maxDragDist;
+            const speed = powerRatio * this.maxPowerSpeed;
+            const cue = this.getCueBall();
+            cue.vx = Math.cos(this.aimAngle) * speed;
+            cue.vy = Math.sin(this.aimAngle) * speed;
+            cue.spinX = this.spin.x * powerRatio * 6;
+            cue.spinY = this.spin.y * powerRatio * 6;
+
+            this.shotHits = { red1: false, red2: false, foul: false };
+            this.updateShotIndicatorUI();
+            this.isMoving = true;
+            this.activeHintAngle = null;
+            this.activeHintPower = null;
+            this.sound.playCueHit(powerRatio);
+            this.setStatus('샷 진행 중...', 'text-sky-400');
+          }
+          this.aimDist = 0;
+          this.updatePowerUI(0);
+        };
+
+        this.canvas.addEventListener('mousedown', (e) => startDrag(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+        window.addEventListener('mouseup', endDrag);
+
+        this.canvas.addEventListener('touchstart', (e) => {
+          if (e.touches.length > 0) {
+            e.preventDefault();
+            startDrag(e.touches[0].clientX, e.touches[0].clientY);
+          }
+        }, { passive: false });
+        window.addEventListener('touchmove', (e) => {
+          if (this.isAiming && e.touches.length > 0) {
+            e.preventDefault();
+            moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+          }
+        }, { passive: false });
+        window.addEventListener('touchend', endDrag);
+
+        document.getElementById('btnRestart').addEventListener('click', () => this.resetGame());
+        document.getElementById('btnModalRestart').addEventListener('click', () => this.resetGame());
+        document.getElementById('btnResetSpin').addEventListener('click', () => this.resetSpin());
+
+        document.getElementById('btnMode2P').addEventListener('click', () => {
+          this.mode = '2p';
+          document.getElementById('btnMode2P').className = 'px-2.5 py-1 text-xs font-bold rounded-md bg-emerald-600 text-white transition';
+          document.getElementById('btnModePractice').className = 'px-2.5 py-1 text-xs font-bold rounded-md text-slate-400 hover:text-white transition';
+          document.getElementById('p2Card').classList.remove('opacity-40');
+          document.getElementById('p1Label').textContent = 'PLAYER 1';
+          this.resetGame();
+        });
+
+        document.getElementById('btnModePractice').addEventListener('click', () => {
+          this.mode = 'practice';
+          document.getElementById('btnModePractice').className = 'px-2.5 py-1 text-xs font-bold rounded-md bg-emerald-600 text-white transition';
+          document.getElementById('btnMode2P').className = 'px-2.5 py-1 text-xs font-bold rounded-md text-slate-400 hover:text-white transition';
+          document.getElementById('p2Card').classList.add('opacity-40');
+          document.getElementById('p1Label').textContent = '연습 모드';
+          this.resetGame();
+        });
+
+        document.getElementById('selectTargetScore').addEventListener('change', (e) => {
+          this.targetScore = Number(e.target.value);
+          document.querySelectorAll('.target-display').forEach((el) => {
+            el.textContent = this.targetScore;
+          });
+          this.buildAbacusBeads();
+          this.updateBeadScoreboard();
+          this.showToast(`목표 점수 ${this.targetScore}점으로 변경`);
+        });
+
+        document.getElementById('btnClothToggle').addEventListener('click', () => {
+          this.clothIdx = (this.clothIdx + 1) % this.clothThemes.length;
+          const theme = this.clothThemes[this.clothIdx];
+          const el = document.getElementById('clothName');
+          el.textContent = theme.name;
+          el.className = theme.textClass;
+        });
+
+        document.getElementById('btnSound').addEventListener('click', (e) => {
+          const next = !this.sound.enabled;
+          this.sound.setEnabled(next);
+          if (next) this.sound.init();
+          e.target.textContent = next ? '🔊 소리' : '🔇 음소거';
+        });
+
+        document.getElementById('btnHint').addEventListener('click', () => this.useHint());
+      }
+
+      updateHintUI() {
+        const btn = document.getElementById('btnHint');
+        const countEl = document.getElementById('hintCount');
+        if (!btn || !countEl) return;
+        const left = this.hints[this.currentPlayer];
+        countEl.textContent = left;
+        btn.disabled = this.isMoving || this.gameOver || left <= 0 || this.hintUsedThisTurn;
+      }
+
+      /**
+       * 현재 차례에서 힌트 사용: 빨간 공 2개를 맞히는 각도를 우선 탐색하고 금빛 가이드로 표시
+       */
+      useHint() {
+        if (this.isMoving || this.gameOver) return;
+        if (this.hints[this.currentPlayer] <= 0 || this.hintUsedThisTurn) return;
+
+        this.hints[this.currentPlayer]--;
+        this.hintUsedThisTurn = true;
+        this.updateHintUI();
+
+        const cue = this.getCueBall();
+        const red1 = this.balls.find((b) => b.id === 'red1');
+        const red2 = this.balls.find((b) => b.id === 'red2');
+        const opp = this.balls.find((b) => b.id === this.getOpponentCueId());
+
+        // 간단한 레이캐스트로 빨간 공 2개 명중(우선) 또는 빨간 공 1개 명중 각도 탐색
+        let bestAngle = Math.atan2(red1.y - cue.y, red1.x - cue.x);
+        let bestPower = 0.65;
+        let foundRed = false;
+
+        // 두 빨간 공을 향하는 각도 + 주변 미세 각도 샘플링
+        const candidates = [];
+        [red1, red2].forEach((r) => {
+          const base = Math.atan2(r.y - cue.y, r.x - cue.x);
+          for (let d = -18; d <= 18; d += 3) {
+            candidates.push(base + (d * Math.PI) / 180);
+          }
+        });
+
+        for (const ang of candidates) {
+          const nx = Math.cos(ang);
+          const ny = Math.sin(ang);
+          let hitR1 = false;
+          let hitR2 = false;
+          let hitOpp = false;
+          let minDistT = Infinity;
+
+          for (const b of [red1, red2, opp]) {
+            const ox = b.x - cue.x;
+            const oy = b.y - cue.y;
+            const proj = ox * nx + oy * ny;
+            if (proj <= 0) continue;
+            const perpSq = ox * ox + oy * oy - proj * proj;
+            const minD = this.BALL_R * 2;
+            if (perpSq < minD * minD) {
+              const t = proj - Math.sqrt(minD * minD - perpSq);
+              if (t >= 0 && t < minDistT) {
+                minDistT = t;
+                hitR1 = b.id === 'red1';
+                hitR2 = b.id === 'red2';
+                hitOpp = b.id === opp.id;
+              }
+            }
+          }
+
+          if (!hitOpp && (hitR1 || hitR2)) {
+            bestAngle = ang;
+            foundRed = true;
+            // 적구와 다음 적구 사이 거리에 따라 추천 파워 조정
+            const hitBall = hitR1 ? red1 : red2;
+            const otherBall = hitR1 ? red2 : red1;
+            const distToSecond = Math.hypot(otherBall.x - hitBall.x, otherBall.y - hitBall.y);
+            bestPower = Math.min(0.92, Math.max(0.42, distToSecond / 650 + 0.35));
+            break;
+          }
+        }
+
+        this.activeHintAngle = bestAngle;
+        this.activeHintPower = bestPower;
+        this.aimAngle = bestAngle;
+        this.showToast(
+          foundRed
+            ? `💡 추천 각도 표시! (권장 파워 ${Math.round(bestPower * 100)}%)`
+            : '💡 가장 가까운 적구 방향 표시!'
+        );
+      }
+
+      bindSpinPad() {
+        const pad = document.getElementById('spinPad');
+        let dragging = false;
+
+        const updateFromEvent = (e) => {
+          const rect = pad.getBoundingClientRect();
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+          const r = rect.width / 2;
+          let dx = (clientX - (rect.left + r)) / (r * 0.78);
+          let dy = (clientY - (rect.top + r)) / (r * 0.78);
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1) {
+            dx /= dist;
+            dy /= dist;
+          }
+          this.spin.x = dx;
+          this.spin.y = -dy; // 위쪽이 밀어치기(+)
+          this.updateSpinUI();
+        };
+
+        pad.addEventListener('mousedown', (e) => { dragging = true; updateFromEvent(e); });
+        window.addEventListener('mousemove', (e) => { if (dragging) updateFromEvent(e); });
+        window.addEventListener('mouseup', () => { dragging = false; });
+
+        pad.addEventListener('touchstart', (e) => { e.preventDefault(); dragging = true; updateFromEvent(e); }, { passive: false });
+        window.addEventListener('touchmove', (e) => { if (dragging) { e.preventDefault(); updateFromEvent(e); } }, { passive: false });
+        window.addEventListener('touchend', () => { dragging = false; });
+      }
+
+      resetSpin() {
+        this.spin = { x: 0, y: 0 };
+        this.updateSpinUI();
+      }
+
+      updateSpinUI() {
+        const dot = document.getElementById('spinDot');
+        const label = document.getElementById('spinLabel');
+        const pctX = 50 + this.spin.x * 38;
+        const pctY = 50 - this.spin.y * 38;
+        dot.style.left = `${pctX}%`;
+        dot.style.top = `${pctY}%`;
+
+        const parts = [];
+        if (this.spin.y > 0.25) parts.push('밀어치기');
+        else if (this.spin.y < -0.25) parts.push('끌어치기');
+        if (this.spin.x > 0.25) parts.push('우회전');
+        else if (this.spin.x < -0.25) parts.push('좌회전');
+        label.textContent = parts.length ? parts.join(' · ') : '중심 (Center)';
+      }
+
+      updatePowerUI(forcedPercent) {
+        let pct = 0;
+        if (typeof forcedPercent === 'number') {
+          pct = forcedPercent;
+        } else if (this.isAiming) {
+          pct = Math.min(100, Math.round((this.aimDist / this.maxDragDist) * 100));
+        }
+        document.getElementById('powerValue').textContent = `${pct}%`;
+        document.getElementById('powerBar').style.width = `${pct}%`;
+      }
+
+      updateShotIndicatorUI() {
+        const r1 = document.getElementById('hitRed1');
+        const r2 = document.getElementById('hitRed2');
+        const f = document.getElementById('hitFoul');
+
+        r1.className = this.shotHits.red1
+          ? 'w-4 h-4 rounded-full bg-red-500 border border-white shadow-[0_0_8px_#ef4444] transition-all'
+          : 'w-4 h-4 rounded-full bg-red-950 border border-red-700/60 transition-all';
+
+        r2.className = this.shotHits.red2
+          ? 'w-4 h-4 rounded-full bg-red-500 border border-white shadow-[0_0_8px_#ef4444] transition-all'
+          : 'w-4 h-4 rounded-full bg-red-950 border border-red-700/60 transition-all';
+
+        f.className = this.shotHits.foul
+          ? 'w-4 h-4 rounded-full bg-rose-600 border border-white shadow-[0_0_8px_#f43f5e] transition-all flex items-center justify-center text-[9px] font-black text-white'
+          : 'w-4 h-4 rounded-full bg-slate-800 border border-slate-600 transition-all flex items-center justify-center text-[9px] font-black text-transparent';
+      }
+
+      updateScoreboardUI() {
+        document.getElementById('p1Score').textContent = this.scores[0];
+        document.getElementById('p2Score').textContent = this.scores[1];
+        this.updateBeadScoreboard();
+
+        const p1Card = document.getElementById('p1Card');
+        const p2Card = document.getElementById('p2Card');
+        const p1Badge = document.getElementById('p1Badge');
+        const p2Badge = document.getElementById('p2Badge');
+        const turnHint = document.getElementById('turnHint');
+
+        if (this.currentPlayer === 0) {
+          p1Card.classList.add('turn-glow-white');
+          p1Card.classList.remove('opacity-75');
+          p2Card.classList.remove('turn-glow-yellow');
+          p2Card.classList.add('opacity-75');
+          p1Badge.classList.remove('hidden');
+          p2Badge.classList.add('hidden');
+          turnHint.textContent = '흰 공 차례';
+          turnHint.className = 'text-white font-bold';
+        } else {
+          p2Card.classList.add('turn-glow-yellow');
+          p2Card.classList.remove('opacity-75');
+          p1Card.classList.remove('turn-glow-white');
+          p1Card.classList.add('opacity-75');
+          p2Badge.classList.remove('hidden');
+          p1Badge.classList.add('hidden');
+          turnHint.textContent = '노란 공 차례';
+          turnHint.className = 'text-yellow-400 font-bold';
+        }
+      }
+
+      /**
+       * 당구장 주판알(원통형 주황 5개 / 흰색 5개 교차) 생성
+       */
+      buildAbacusBeads() {
+        const totalBeads = Math.max(1, Math.round(this.targetScore / 10));
+        ['p1Beads', 'p2Beads'].forEach((id) => {
+          const container = document.getElementById(id);
+          if (!container) return;
+          container.innerHTML = '';
+          for (let i = 0; i < totalBeads; i++) {
+            const bead = document.createElement('div');
+            // 5개 단위로 주황색 / 흰색(실버) 교차
+            const isOrange = Math.floor(i / 5) % 2 === 0;
+            bead.className = `abacus-bead absolute top-1/2 -translate-y-1/2 ${isOrange ? 'bead-orange' : 'bead-silver'}`;
+            container.appendChild(bead);
+          }
+        });
+      }
+
+      /**
+       * 점수에 맞춰 주판알을 대칭으로 이동
+       * P1: 기본 왼쪽 대기 -> 득점 시 오른쪽으로 이동
+       * P2: 기본 오른쪽 대기 -> 득점 시 왼쪽으로 이동
+       */
+      updateBeadScoreboard() {
+        const totalBeads = Math.max(1, Math.round(this.targetScore / 10));
+        [
+          { id: 'p1Beads', score: this.scores[0], reverse: false },
+          { id: 'p2Beads', score: this.scores[1], reverse: true }
+        ].forEach(({ id, score, reverse }) => {
+          const container = document.getElementById(id);
+          if (!container) return;
+          const beads = container.children;
+          const scoredCount = Math.min(totalBeads, Math.max(0, Math.floor(score / 10)));
+          const width = container.clientWidth || 220;
+          const beadW = Math.min(11, Math.max(6, Math.floor((width * 0.48) / Math.max(totalBeads, 1))));
+          const beadH = 14;
+          const gap = 1;
+
+          for (let i = 0; i < beads.length; i++) {
+            const el = beads[i];
+            el.style.width = `${beadW}px`;
+            el.style.height = `${beadH}px`;
+
+            let xPos;
+            if (!reverse) {
+              // P1: 득점한 알은 오른쪽으로, 대기 알은 왼쪽에 정렬
+              if (i < scoredCount) {
+                const rightIdx = i;
+                xPos = width - (rightIdx + 1) * (beadW + gap) - 2;
+              } else {
+                const leftIdx = i - scoredCount;
+                xPos = leftIdx * (beadW + gap) + 2;
+              }
+            } else {
+              // P2: 득점한 알은 왼쪽으로, 대기 알은 오른쪽에 정렬
+              if (i < scoredCount) {
+                xPos = i * (beadW + gap) + 2;
+              } else {
+                const rightIdx = totalBeads - 1 - i;
+                xPos = width - (rightIdx + 1) * (beadW + gap) - 2;
+              }
+            }
+            el.style.transform = `translate3d(${xPos}px, -50%, 0)`;
+          }
+        });
+      }
+
+      setStatus(text, colorClass = 'text-emerald-400') {
+        const el = document.getElementById('statusText');
+        el.textContent = text;
+        el.className = `text-xs sm:text-sm font-bold truncate max-w-full ${colorClass}`;
+      }
+
+      showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.classList.remove('hidden');
+        // 애니메이션 재시작
+        toast.style.animation = 'none';
+        void toast.offsetWidth;
+        toast.style.animation = '';
+        if (this.toastTimer) clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => {
+          toast.classList.add('hidden');
+        }, 1800);
+      }
+
+      /**
+       * 물리 업데이트 (서브스텝 적용으로 빠른 공의 관통 방지)
+       */
+      updatePhysics() {
+        const subSteps = 4;
+        const friction = Math.pow(0.9865, 1 / subSteps);
+        const minX = this.RAIL + this.BALL_R;
+        const maxX = this.WORLD_W - this.RAIL - this.BALL_R;
+        const minY = this.RAIL + this.BALL_R;
+        const maxY = this.WORLD_H - this.RAIL - this.BALL_R;
+
+        const cueId = this.currentPlayer === 0 ? 'white' : 'yellow';
+        const oppId = this.getOpponentCueId();
+
+        for (let step = 0; step < subSteps; step++) {
+          // 1. 이동 및 마찰 감속
+          for (const b of this.balls) {
+            b.x += b.vx / subSteps;
+            b.y += b.vy / subSteps;
+            b.vx *= friction;
+            b.vy *= friction;
+            b.spinX *= 0.996;
+            b.spinY *= 0.996;
+          }
+
+          // 2. 쿠션(벽) 반사
+          for (const b of this.balls) {
+            let hitWall = false;
+            let impactSpeed = 0;
+
+            if (b.x < minX) {
+              b.x = minX;
+              impactSpeed = Math.abs(b.vx);
+              b.vx = Math.abs(b.vx) * 0.84;
+              // 회전(잉글리시)에 따른 반사각 변화
+              b.vy += b.spinX * 0.25;
+              b.spinX *= 0.5;
+              hitWall = true;
+            } else if (b.x > maxX) {
+              b.x = maxX;
+              impactSpeed = Math.abs(b.vx);
+              b.vx = -Math.abs(b.vx) * 0.84;
+              b.vy -= b.spinX * 0.25;
+              b.spinX *= 0.5;
+              hitWall = true;
+            }
+
+            if (b.y < minY) {
+              b.y = minY;
+              impactSpeed = Math.max(impactSpeed, Math.abs(b.vy));
+              b.vy = Math.abs(b.vy) * 0.84;
+              b.vx -= b.spinX * 0.25;
+              b.spinX *= 0.5;
+              hitWall = true;
+            } else if (b.y > maxY) {
+              b.y = maxY;
+              impactSpeed = Math.max(impactSpeed, Math.abs(b.vy));
+              b.vy = -Math.abs(b.vy) * 0.84;
+              b.vx += b.spinX * 0.25;
+              b.spinX *= 0.5;
+              hitWall = true;
+            }
+
+            if (hitWall && step === 0) {
+              this.sound.playCushionHit(impactSpeed);
+            }
+          }
+
+          // 3. 공과 공 사이의 탄성 충돌
+          for (let i = 0; i < this.balls.length; i++) {
+            for (let j = i + 1; j < this.balls.length; j++) {
+              const b1 = this.balls[i];
+              const b2 = this.balls[j];
+              const dx = b2.x - b1.x;
+              const dy = b2.y - b1.y;
+              const dist = Math.hypot(dx, dy);
+              const minDist = this.BALL_R * 2;
+
+              if (dist > 0 && dist < minDist) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+
+                // 겹침 보정
+                const overlap = minDist - dist;
+                b1.x -= nx * overlap * 0.5;
+                b1.y -= ny * overlap * 0.5;
+                b2.x += nx * overlap * 0.5;
+                b2.y += ny * overlap * 0.5;
+
+                // 상대 속도
+                const dvx = b1.vx - b2.vx;
+                const dvy = b1.vy - b2.vy;
+                const vn = dvx * nx + dvy * ny;
+
+                if (vn > 0) {
+                  // 질량 동일 완전 탄성 충돌 (약간의 에너지 손실 0.98)
+                  const impulse = vn * 0.98;
+                  b1.vx -= impulse * nx;
+                  b1.vy -= impulse * ny;
+                  b2.vx += impulse * nx;
+                  b2.vy += impulse * ny;
+
+                  // 밀어치기(follow) / 끌어치기(draw) 스핀 효과
+                  if (b1.id === cueId && Math.abs(b1.spinY) > 0.1) {
+                    b1.vx += nx * b1.spinY * 0.55;
+                    b1.vy += ny * b1.spinY * 0.55;
+                    b1.spinY *= 0.25;
+                  } else if (b2.id === cueId && Math.abs(b2.spinY) > 0.1) {
+                    b2.vx -= nx * b2.spinY * 0.55;
+                    b2.vy -= ny * b2.spinY * 0.55;
+                    b2.spinY *= 0.25;
+                  }
+
+                  // 사운드
+                  this.sound.playBallCollision(vn);
+
+                  // 4구 득점/파울 판정 기록
+                  if (b1.id === cueId || b2.id === cueId) {
+                    const otherId = b1.id === cueId ? b2.id : b1.id;
+                    if (otherId === 'red1') this.shotHits.red1 = true;
+                    if (otherId === 'red2') this.shotHits.red2 = true;
+                    if (otherId === oppId) this.shotHits.foul = true;
+                    this.updateShotIndicatorUI();
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 모든 공이 멈췄는지 확인
+        let anyMoving = false;
+        for (const b of this.balls) {
+          const speed = Math.hypot(b.vx, b.vy);
+          if (speed < 0.06) {
+            b.vx = 0;
+            b.vy = 0;
+            b.spinX = 0;
+            b.spinY = 0;
+          } else {
+            anyMoving = true;
+          }
+        }
+
+        if (this.isMoving && !anyMoving) {
+          this.isMoving = false;
+          this.evaluateShot();
+        }
+      }
+
+      /**
+       * 턴 종료 후 4구 규칙 판정
+       */
+      evaluateShot() {
+        const { red1, red2, foul } = this.shotHits;
+
+        if (foul) {
+          // 파울: 상대 공을 맞힘 (-10점, 최소 0점)
+          this.scores[this.currentPlayer] = Math.max(0, this.scores[this.currentPlayer] - 10);
+          this.sound.playFoul();
+          this.showToast('파울! 상대 공 접촉 (-10)');
+          this.setStatus('파울! (-10점)', 'text-rose-400');
+          if (this.mode === '2p') this.currentPlayer = 1 - this.currentPlayer;
+        } else if (red1 && red2) {
+          // 득점: 빨간 공 2개를 모두 맞히고 파울 없음 (+10점, 턴 유지)
+          this.scores[this.currentPlayer] += 10;
+          this.sound.playScore();
+          this.showToast('나이스 샷! 득점 (+10)');
+          this.setStatus('득점! (+10점) 계속 공격', 'text-emerald-400');
+
+          // 승리 조건 확인
+          if (this.scores[this.currentPlayer] >= this.targetScore) {
+            this.handleWin();
+          }
+        } else {
+          // 무득점: 턴 교대
+          this.showToast('아쉽습니다! (무득점)');
+          this.setStatus(red1 || red2 ? '적구 1개만 명중 (무득점)' : '노 히트 (무득점)', 'text-slate-400');
+          if (this.mode === '2p') this.currentPlayer = 1 - this.currentPlayer;
+        }
+
+        this.updateScoreboardUI();
+        this.hintUsedThisTurn = false;
+        this.activeHintAngle = null;
+        this.activeHintPower = null;
+        this.updateHintUI();
+      }
+
+      handleWin() {
+        this.gameOver = true;
+        const winnerName = this.mode === 'practice'
+          ? '연습 목표 달성!'
+          : `PLAYER ${this.currentPlayer + 1} 승리!`;
+        document.getElementById('winTitle').textContent = winnerName;
+        document.getElementById('winSub').textContent = `목표 점수 ${this.targetScore}점을 달성했습니다.`;
+        document.getElementById('winP1Score').textContent = this.scores[0];
+        document.getElementById('winP2Score').textContent = this.scores[1];
+        document.getElementById('winModal').classList.remove('hidden');
+      }
+
+      /**
+       * 렌더링: 당구대, 다이아몬드 포인트, 조준선, 공, 큐대
+       */
+      render() {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.scale(this.scaleX, this.scaleY);
+
+        const theme = this.clothThemes[this.clothIdx];
+
+        // 1. 우드 프레임
+        const woodGrad = ctx.createLinearGradient(0, 0, 0, this.WORLD_H);
+        woodGrad.addColorStop(0, '#5c3317');
+        woodGrad.addColorStop(0.5, '#3b1f0e');
+        woodGrad.addColorStop(1, '#261206');
+        ctx.fillStyle = woodGrad;
+        ctx.fillRect(0, 0, this.WORLD_W, this.WORLD_H);
+
+        // 2. 쿠션 테두리
+        ctx.fillStyle = theme.cushion;
+        ctx.fillRect(this.RAIL - 10, this.RAIL - 10, this.WORLD_W - (this.RAIL - 10) * 2, this.WORLD_H - (this.RAIL - 10) * 2);
+
+        // 3. 플레이 천 영역
+        const clothGrad = ctx.createRadialGradient(
+          this.WORLD_W / 2, this.WORLD_H / 2, 60,
+          this.WORLD_W / 2, this.WORLD_H / 2, this.WORLD_W * 0.58
+        );
+        clothGrad.addColorStop(0, theme.inner);
+        clothGrad.addColorStop(1, theme.outer);
+        ctx.fillStyle = clothGrad;
+        ctx.fillRect(this.RAIL, this.RAIL, this.WORLD_W - this.RAIL * 2, this.WORLD_H - this.RAIL * 2);
+
+        // 쿠션 안쪽 그림자
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(this.RAIL + 2, this.RAIL + 2, this.WORLD_W - this.RAIL * 2 - 4, this.WORLD_H - this.RAIL * 2 - 4);
+
+        // 4. 초크 포인트 (다이아몬드 마커)
+        const playW = this.WORLD_W - this.RAIL * 2;
+        const playH = this.WORLD_H - this.RAIL * 2;
+        ctx.fillStyle = '#fef3c7';
+        // 상하 8등분 (7개 마커)
+        for (let i = 1; i <= 7; i++) {
+          const x = this.RAIL + (playW * i) / 8;
+          this.drawDiamond(ctx, x, 16, 4.5);
+          this.drawDiamond(ctx, x, this.WORLD_H - 16, 4.5);
+        }
+        // 좌우 4등분 (3개 마커)
+        for (let i = 1; i <= 3; i++) {
+          const y = this.RAIL + (playH * i) / 4;
+          this.drawDiamond(ctx, 16, y, 4.5);
+          this.drawDiamond(ctx, this.WORLD_W - 16, y, 4.5);
+        }
+
+        // 중앙 스팟 포인트
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        [this.RAIL + playW * 0.25, this.WORLD_W / 2, this.RAIL + playW * 0.75].forEach((sx) => {
+          ctx.beginPath();
+          ctx.arc(sx, this.WORLD_H / 2, 3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 레일 위 초크 소품 (이미지 참고)
+        this.drawChalk(ctx, 18, 128, 0.35);
+        this.drawChalk(ctx, this.WORLD_W - 18, this.WORLD_H - 128, -0.45);
+
+        // 5. 조준 가이드라인 & 1차 충돌 예상 선 (공이 멈춰있을 때 항상 표시)
+        if (!this.isMoving && !this.gameOver) {
+          this.drawAimGuide(ctx);
+        }
+
+        // 6. 공 그리기 (그림자 -> 본체 -> 입체 하이라이트)
+        for (const b of this.balls) {
+          this.drawBall(ctx, b);
+        }
+
+        // 7. 현재 턴 수구 펄스 링 (정지 시)
+        if (!this.isMoving && !this.gameOver) {
+          const cue = this.getCueBall();
+          const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
+          ctx.save();
+          ctx.strokeStyle = this.currentPlayer === 0
+            ? `rgba(255, 255, 255, ${0.35 + pulse * 0.45})`
+            : `rgba(250, 204, 21, ${0.4 + pulse * 0.45})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cue.x, cue.y, this.BALL_R + 5 + pulse * 3, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      drawDiamond(ctx, x, y, size) {
+        ctx.beginPath();
+        ctx.moveTo(x, y - size);
+        ctx.lineTo(x + size * 0.85, y);
+        ctx.lineTo(x, y + size);
+        ctx.lineTo(x - size * 0.85, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      drawChalk(ctx, x, y, angle) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(-7, -6, 16, 16);
+        // 빨간 종이 포장지
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(-8, -8, 16, 16);
+        // 파란 초크 윗면
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(-6.5, -6.5, 13, 13);
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      drawBall(ctx, b) {
+        ctx.save();
+
+        // 바닥 그림자
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(b.x + 3, b.y + 5, this.BALL_R, this.BALL_R * 0.85, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 공 색상 그라데이션
+        const grad = ctx.createRadialGradient(
+          b.x - this.BALL_R * 0.32,
+          b.y - this.BALL_R * 0.32,
+          this.BALL_R * 0.12,
+          b.x,
+          b.y,
+          this.BALL_R
+        );
+
+        if (b.id === 'white') {
+          grad.addColorStop(0, '#ffffff');
+          grad.addColorStop(0.65, '#e2e8f0');
+          grad.addColorStop(1, '#94a3b8');
+        } else if (b.id === 'yellow') {
+          grad.addColorStop(0, '#fef08a');
+          grad.addColorStop(0.6, '#facc15');
+          grad.addColorStop(1, '#a16207');
+        } else {
+          grad.addColorStop(0, '#fca5a5');
+          grad.addColorStop(0.55, '#ef4444');
+          grad.addColorStop(1, '#991b1b');
+        }
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, this.BALL_R, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 수구(흰 공, 노란 공) 회전 확인용 빨간 점 마커
+        if (b.id === 'white' || b.id === 'yellow') {
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.arc(b.x + 2.5, b.y + 2, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 입체 광택 하이라이트
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(
+          b.x - this.BALL_R * 0.35,
+          b.y - this.BALL_R * 0.35,
+          this.BALL_R * 0.28,
+          this.BALL_R * 0.18,
+          -Math.PI / 4,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      drawAimGuide(ctx) {
+        const cue = this.getCueBall();
+        if (!cue) return;
+
+        const angle = this.aimAngle !== null ? this.aimAngle : 0;
+        const nx = Math.cos(angle);
+        const ny = Math.sin(angle);
+        const powerDist = this.isAiming ? this.aimDist : 0;
+
+        const minX = this.RAIL + this.BALL_R;
+        const maxX = this.WORLD_W - this.RAIL - this.BALL_R;
+        const minY = this.RAIL + this.BALL_R;
+        const maxY = this.WORLD_H - this.RAIL - this.BALL_R;
+
+        // 1) 쿠션(벽) 충돌 거리 계산
+        let wallDist = Infinity;
+        let hitWallType = null;
+
+        if (nx > 0.0001) {
+          const t = (maxX - cue.x) / nx;
+          if (t >= 0 && t < wallDist) {
+            wallDist = t;
+            hitWallType = 'vertical';
+          }
+        } else if (nx < -0.0001) {
+          const t = (minX - cue.x) / nx;
+          if (t >= 0 && t < wallDist) {
+            wallDist = t;
+            hitWallType = 'vertical';
+          }
+        }
+
+        if (ny > 0.0001) {
+          const t = (maxY - cue.y) / ny;
+          if (t >= 0 && t < wallDist) {
+            wallDist = t;
+            hitWallType = 'horizontal';
+          }
+        } else if (ny < -0.0001) {
+          const t = (minY - cue.y) / ny;
+          if (t >= 0 && t < wallDist) {
+            wallDist = t;
+            hitWallType = 'horizontal';
+          }
+        }
+
+        // 2) 다른 공과의 1차 충돌 거리 계산
+        let hitBall = null;
+        let ballDist = Infinity;
+        const minDist = this.BALL_R * 2;
+
+        for (const b of this.balls) {
+          if (b.id === cue.id) continue;
+          const ox = b.x - cue.x;
+          const oy = b.y - cue.y;
+          const proj = ox * nx + oy * ny;
+          if (proj <= 0) continue;
+          const perpSq = ox * ox + oy * oy - proj * proj;
+          if (perpSq < minDist * minDist) {
+            const t = proj - Math.sqrt(minDist * minDist - perpSq);
+            if (t >= 0 && t < ballDist) {
+              ballDist = t;
+              hitBall = b;
+            }
+          }
+        }
+
+        const isBallFirst = hitBall !== null && ballDist < wallDist;
+        const travelDist = isBallFirst ? ballDist : wallDist;
+        const endX = cue.x + nx * travelDist;
+        const endY = cue.y + ny * travelDist;
+
+        ctx.save();
+        // 힌트 사용 시 추천 조준선(황금색 점선) 우선 표시
+        if (this.activeHintAngle !== null) {
+          const hx = Math.cos(this.activeHintAngle);
+          const hy = Math.sin(this.activeHintAngle);
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+          ctx.lineWidth = 3.5;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.moveTo(cue.x, cue.y);
+          ctx.lineTo(cue.x + hx * 260, cue.y + hy * 260);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // 메인 점선 가이드라인
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        ctx.moveTo(cue.x, cue.y);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+
+        // 충돌 예상 원(고스트 볼)
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(endX, endY, this.BALL_R, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (isBallFirst) {
+          // 목적구 진행 방향 (충돌 중심선 방향)
+          const tx = hitBall.x - endX;
+          const ty = hitBall.y - endY;
+          const tLen = Math.hypot(tx, ty) || 1;
+          const ntx = tx / tLen;
+          const nty = ty / tLen;
+
+          // 목적구 색상별 예상선 (빨간 공은 붉은/노란 계열, 상대 수구는 해당 색상)
+          const targetColor = hitBall.id === 'white'
+            ? 'rgba(255, 255, 255, 0.85)'
+            : hitBall.id === 'yellow'
+              ? 'rgba(250, 204, 21, 0.9)'
+              : 'rgba(248, 113, 113, 0.95)';
+
+          ctx.strokeStyle = targetColor;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(hitBall.x, hitBall.y);
+          ctx.lineTo(hitBall.x + ntx * 85, hitBall.y + nty * 85);
+          ctx.stroke();
+
+          // 수구(흰공/노란공) 충돌 후 분리각 진행 방향 계산 (접선 벡터)
+          const dot = nx * ntx + ny * nty;
+          let cx = nx - dot * ntx;
+          let cy = ny - dot * nty;
+          const cLen = Math.hypot(cx, cy);
+
+          if (cLen > 0.05) {
+            cx /= cLen;
+            cy /= cLen;
+            // 당점(밀어치기/끌어치기)에 따른 미세한 분리각 변화 반영
+            if (Math.abs(this.spin.y) > 0.1) {
+              cx += ntx * this.spin.y * 0.25;
+              cy += nty * this.spin.y * 0.25;
+              const newLen = Math.hypot(cx, cy) || 1;
+              cx /= newLen;
+              cy /= newLen;
+            }
+
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(endX, endY);
+            ctx.lineTo(endX + cx * 90, endY + cy * 90);
+            ctx.stroke();
+          }
+        } else if (hitWallType) {
+          // 쿠션 충돌 후 반사(튕기는) 방향 계산
+          let rx = nx;
+          let ry = ny;
+          if (hitWallType === 'vertical') {
+            rx = -nx;
+            // 좌/우 회전(스핀)에 따른 미세 반사각 예측 반영
+            ry += (cue.x < this.WORLD_W / 2 ? 1 : -1) * this.spin.x * 0.12;
+          } else {
+            ry = -ny;
+            rx += (cue.y < this.WORLD_H / 2 ? -1 : 1) * this.spin.x * 0.12;
+          }
+          const rLen = Math.hypot(rx, ry) || 1;
+          rx /= rLen;
+          ry /= rLen;
+
+          // 반사선(하늘색 점선) 그리기
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.moveTo(endX, endY);
+          ctx.lineTo(endX + rx * 140, endY + ry * 140);
+          ctx.stroke();
+
+          // 쿠션 접점 표시
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+          ctx.beginPath();
+          ctx.arc(endX, endY, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 큐대(Cue Stick) 시각화
+        const cueBack = this.BALL_R + 14 + powerDist * 0.65;
+        const cueLen = 210;
+        const sx = cue.x - nx * cueBack;
+        const sy = cue.y - ny * cueBack;
+        const ex = cue.x - nx * (cueBack + cueLen);
+        const ey = cue.y - ny * (cueBack + cueLen);
+
+        ctx.setLineDash([]);
+        // 큐대 그림자
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx + 3, sy + 5);
+        ctx.lineTo(ex + 3, ey + 5);
+        ctx.stroke();
+
+        // 큐대 본체
+        const stickGrad = ctx.createLinearGradient(sx, sy, ex, ey);
+        stickGrad.addColorStop(0, '#38bdf8'); // 팁 초크
+        stickGrad.addColorStop(0.03, '#f8fafc'); // 선골
+        stickGrad.addColorStop(0.06, '#fde68a'); // 상대 우드
+        stickGrad.addColorStop(0.55, '#d97706');
+        stickGrad.addColorStop(0.58, '#1e293b'); // 그립
+        stickGrad.addColorStop(1, '#0f172a');
+
+        ctx.strokeStyle = stickGrad;
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      loop(now) {
+        const dt = now - this.lastTime;
+        this.lastTime = now;
+
+        if (this.isMoving) {
+          this.updatePhysics();
+        }
+        this.render();
+        requestAnimationFrame((t) => this.loop(t));
+      }
+    }
+
+    // 페이지 로드 후 게임 시작
+    window.onload = function () {
+      window.game = new KoreanFourBallGame();
+    };
+  </script>
+</body>
+</html>
