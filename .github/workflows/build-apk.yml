@@ -1,48 +1,47 @@
 name: Build Android APK
 
-on: push: branches: - main - master workflow_dispatch:
+on: push: branches: [ main, master ] workflow_dispatch:
 
 jobs: build-apk: runs-on: ubuntu-latest
 
 steps:
-  - name: 저장소 코드 체크아웃
+  - name: Checkout repository
     uses: actions/checkout@v4
 
-  - name: Node.js 20 설정
+  - name: Setup Node.js
     uses: actions/setup-node@v4
     with:
       node-version: '20'
 
-  - name: Java 17 (JDK) 설정
+  - name: Setup Java 17
     uses: actions/setup-java@v4
     with:
       distribution: 'temurin'
       java-version: '17'
 
-  - name: Capacitor 프로젝트 초기화 및 안드로이드 플랫폼 추가
+  - name: Init Capacitor and add Android
     run: |
       mkdir -p www
       cp korean_4ball_billiards.html www/index.html
       if [ -f manifest.json ]; then cp manifest.json www/manifest.json; fi
-
       npm init -y
       npm install @capacitor/core @capacitor/cli @capacitor/android
       npx cap init "4구 당구" "com.kbilliards.fourball" --web-dir www
       npx cap add android
       npx cap sync
 
-  - name: 가로 화면 고정 및 전체화면 설정 적용
+  - name: Set Landscape orientation
     run: |
       MANIFEST="android/app/src/main/AndroidManifest.xml"
       sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/' "$MANIFEST"
 
-  - name: Gradle 실행 권한 부여 및 Debug APK 빌드
+  - name: Build Debug APK
     working-directory: android
     run: |
       chmod +x gradlew
       ./gradlew assembleDebug
 
-  - name: 빌드된 APK 파일 업로드 (Artifacts)
+  - name: Upload APK artifact
     uses: actions/upload-artifact@v4
     with:
       name: k-billiards-4ball-apk
